@@ -17,6 +17,7 @@ struct WorkLogReportData
 {
     std::string client_name;
     std::string month;
+    std::string date;
     std::string currency;
     double hourly_rate;
     double total_hours;
@@ -61,8 +62,8 @@ private:
 class WorkLogReport
 {
 public:
-    static std::string generate(const std::string &client_id, const std::string &month = "");
+    static std::string generate(const std::string &client_id, const std::string &month = "", const std::string &invoice_date = "");
 
 private:
-    static WorkLogReportData prepare_data(const std::string &client_id, const std::string &month);
+    static WorkLogReportData prepare_data(const std::string &client_id, const std::string &month, const std::string &invoice_date);
 };

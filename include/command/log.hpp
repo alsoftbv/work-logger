@@ -9,6 +9,7 @@ struct WlogOptions
     std::string message;
     std::string day;
     std::string month;
+    std::string invoice_date;
     bool setup = false;
     bool invoice = false;
     bool report = false;

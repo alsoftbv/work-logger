@@ -307,7 +307,7 @@ std::string PDFBuilder::format_date(const std::string &date)
     return oss.str();
 }
 
-InvoiceData InvoiceGenerator::prepare_data(const std::string &client_id, const std::string &month)
+InvoiceData InvoiceGenerator::prepare_data(const std::string &client_id, const std::string &month, const std::string &invoice_date)
 {
     AppConfig config = ConfigManager::load();
     ClientData client = ClientManager::load(client_id);
@@ -318,9 +318,18 @@ InvoiceData InvoiceGenerator::prepare_data(const std::string &client_id, const s
     if (total_hours <= 0)
         throw std::runtime_error("No hours logged for " + month_key);
 
-    auto now = std::chrono::system_clock::now();
-    auto now_time = std::chrono::system_clock::to_time_t(now);
-    std::tm tm = *std::localtime(&now_time);
+    std::tm tm = {};
+    if (!invoice_date.empty())
+    {
+        std::istringstream iss(invoice_date);
+        iss >> std::get_time(&tm, "%Y-%m-%d");
+    }
+    else
+    {
+        auto now = std::chrono::system_clock::now();
+        auto now_time = std::chrono::system_clock::to_time_t(now);
+        tm = *std::localtime(&now_time);
+    }
 
     std::ostringstream date_ss;
     date_ss << std::put_time(&tm, "%Y-%m-%d");
@@ -361,12 +370,12 @@ InvoiceData InvoiceGenerator::prepare_data(const std::string &client_id, const s
     return data;
 }
 
-std::string InvoiceGenerator::generate(const std::string &client_id, const std::string &month)
+std::string InvoiceGenerator::generate(const std::string &client_id, const std::string &month, const std::string &invoice_date)
 {
     if (!ClientManager::client_exists(client_id))
         throw std::runtime_error("Client not found: " + client_id);
 
-    InvoiceData data = prepare_data(client_id, month);
+    InvoiceData data = prepare_data(client_id, month, invoice_date);
     std::string output_path = data.invoice_number + ".pdf";
 
     PDFBuilder builder(data);

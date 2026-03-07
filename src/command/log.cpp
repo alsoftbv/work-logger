@@ -142,12 +142,12 @@ void run_show(const WlogOptions &opts)
 
 void run_invoice(const WlogOptions &opts)
 {
-    std::string output = InvoiceGenerator::generate(opts.client, opts.month);
+    std::string output = InvoiceGenerator::generate(opts.client, opts.month, opts.invoice_date);
     std::cout << "Invoice generated: " << output << std::endl;
 }
 
 void run_report(const WlogOptions &opts)
 {
-    std::string output = WorkLogReport::generate(opts.client, opts.month);
+    std::string output = WorkLogReport::generate(opts.client, opts.month, opts.invoice_date);
     std::cout << "Work log report generated: " << output << std::endl;
 }
