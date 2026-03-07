@@ -72,6 +72,15 @@ void WorkLogPDFBuilder::draw_header()
     HPDF_Page_TextOut(page_, MARGIN, y, month_line.c_str());
     HPDF_Page_EndText(page_);
 
+    if (!data_.date.empty())
+    {
+        y -= 18;
+        HPDF_Page_BeginText(page_);
+        std::string date_line = "Date: " + format_date(data_.date);
+        HPDF_Page_TextOut(page_, MARGIN, y, date_line.c_str());
+        HPDF_Page_EndText(page_);
+    }
+
     HPDF_Page_SetRGBFill(page_, 0, 0, 0);
 }
 
@@ -286,7 +295,7 @@ std::string WorkLogPDFBuilder::format_date(const std::string &date)
     return oss.str();
 }
 
-WorkLogReportData WorkLogReport::prepare_data(const std::string &client_id, const std::string &month)
+WorkLogReportData WorkLogReport::prepare_data(const std::string &client_id, const std::string &month, const std::string &invoice_date)
 {
     AppConfig config = ConfigManager::load();
     ClientData client = ClientManager::load(client_id);
@@ -296,6 +305,7 @@ WorkLogReportData WorkLogReport::prepare_data(const std::string &client_id, cons
     WorkLogReportData data;
     data.client_name = client.name;
     data.month = month_key;
+    data.date = invoice_date;
     data.currency = config.company.currency;
     data.hourly_rate = client.hourly_rate;
     data.total_hours = 0;
@@ -331,14 +341,14 @@ WorkLogReportData WorkLogReport::prepare_data(const std::string &client_id, cons
     return data;
 }
 
-std::string WorkLogReport::generate(const std::string &client_id, const std::string &month)
+std::string WorkLogReport::generate(const std::string &client_id, const std::string &month, const std::string &invoice_date)
 {
     if (!ClientManager::client_exists(client_id))
     {
         throw std::runtime_error("Client not found: " + client_id);
     }
 
-    WorkLogReportData data = prepare_data(client_id, month);
+    WorkLogReportData data = prepare_data(client_id, month, invoice_date);
 
     if (data.entries.empty())
     {

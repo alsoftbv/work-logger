@@ -77,8 +77,8 @@ private:
 class InvoiceGenerator
 {
 public:
-    static std::string generate(const std::string &client_id, const std::string &month = "");
+    static std::string generate(const std::string &client_id, const std::string &month = "", const std::string &invoice_date = "");
 
 private:
-    static InvoiceData prepare_data(const std::string &client_id, const std::string &month);
+    static InvoiceData prepare_data(const std::string &client_id, const std::string &month, const std::string &invoice_date);
 };

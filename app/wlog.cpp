@@ -39,6 +39,7 @@ int main(int argc, char **argv)
     app.add_flag("--invoice,-i", opts.invoice, "Generate invoice for previous month");
     app.add_flag("--report,-r", opts.report, "Generate work log report");
     app.add_option("--month,-m", opts.month, "Month for report (YYYY-MM), defaults to previous month");
+    app.add_option("--invoice-date,-d", opts.invoice_date, "Invoice date (YYYY-MM-DD), defaults to today");
     app.add_flag("--show,-s", opts.show, "Show current month's work logs");
     app.add_flag("--today,-t", opts.today_only, "Show only today's log (use with -s)");
 
