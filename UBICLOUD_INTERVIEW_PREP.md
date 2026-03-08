@@ -22,29 +22,41 @@ Ubicloud is an **open source alternative to AWS** — think "Linux for cloud pro
 Ubicloud follows a **control plane / data plane** model:
 
 ```
-┌─────────────────────────────────────────────────┐
-│                 CONTROL PLANE                    │
-│  (Ruby app, PostgreSQL, manages all resources)   │
-│                                                  │
-│  Roda (HTTP) ─► Sequel (ORM) ─► PostgreSQL       │
-│  Rodauth (Auth)                                  │
-│  Prog classes (workflow orchestration)           │
-│  Semaphores (resource coordination)              │
-└───────────────┬─────────────────────────────────┘
-                │ SSH (not REST!)
+┌──────────────────────────────────────────────────────┐
+│                   CONTROL PLANE                       │
+│  (Ruby monolith — internal codename: "Clover")        │
+│                                                       │
+│  Roda (HTTP) ─► Sequel (ORM) ─► PostgreSQL 17         │
+│  Rodauth (Auth) + OmniAuth (GitHub/Google)            │
+│  Strand state machines (persistent in PostgreSQL)     │
+│  ~101 Prog classes (workflow orchestration)            │
+│  Semaphores (resource coordination)                   │
+│  "Respirate" scheduler (thread pool + apoptosis)      │
+│  Stripe billing, PagerDuty alerting                   │
+└───────────────┬──────────────────────────────────────┘
+                │ SSH via net-ssh (not REST!)
                 ▼
-┌─────────────────────────────────────────────────┐
-│                  DATA PLANE                      │
-│  (Bare metal Linux servers running workloads)    │
-│                                                  │
-│  Cloud Hypervisor (VMs) + Linux Namespaces       │
-│  SPDK (block storage) + bdev layers             │
-│  IPsec (encrypted networking)                    │
-│  nftables (firewalls, load balancers)            │
-└─────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────┐
+│               DATA PLANE ("Rhizome")                  │
+│  (Ruby code deployed onto bare metal hosts)           │
+│                                                       │
+│  rhizome/host/          — VM host management          │
+│  rhizome/postgres/      — Managed Postgres            │
+│  rhizome/kubernetes/    — Managed K8s (Go)            │
+│  rhizome/minio/         — Object storage              │
+│  rhizome/inference_endpoint/ — AI inference           │
+│                                                       │
+│  Cloud Hypervisor (VMs) + Linux Namespaces            │
+│  SPDK (block storage) + bdev layers                   │
+│  IPsec (encrypted networking)                         │
+│  nftables (firewalls, load balancers)                 │
+│  1GB Hugepages for VM memory                          │
+└──────────────────────────────────────────────────────┘
 ```
 
-**Critical design choice:** The control plane communicates with the data plane via **SSH** (using `net-ssh`), not REST APIs. This is unusual and worth discussing.
+**"Rhizome"** (botanical: horizontal root system) — each service has its own subdirectory with separate Gemfile, tests, and bin scripts. The control plane bootstraps rhizome onto hosts via `Prog::BootstrapRhizome`.
+
+**Critical design choice:** The control plane communicates with the data plane via **SSH** (using `net-ssh`), not REST APIs. No agent/daemon needed on servers — simpler but requires careful SSH connection management.
 
 ---
 
@@ -52,17 +64,21 @@ Ubicloud follows a **control plane / data plane** model:
 
 | Layer | Technology | Why it matters |
 |-------|-----------|---------------|
-| **Language** | Ruby | Unconventional for infra; proves Ruby works for control planes |
+| **Language** | Ruby 3.4 | Unconventional for infra; proves Ruby works for control planes |
 | **Web Framework** | Roda | Lightweight, fast Ruby web framework |
-| **ORM** | Sequel | Flexible, supports complex queries |
-| **Auth** | Rodauth | Mature, security-focused (MFA, WebAuthn) |
-| **Database** | PostgreSQL | All control plane state stored here |
-| **Hypervisor** | Cloud Hypervisor | Lightweight, security-focused VMM |
+| **ORM** | Sequel | Faster than ActiveRecord, excellent prepared statements |
+| **Auth** | Rodauth + OmniAuth | MFA, WebAuthn, GitHub/Google OAuth2 |
+| **CLI** | Rodish | CLI framework (also by Jeremy Evans) |
+| **Database** | PostgreSQL 17 | All control plane state + strand state machines |
+| **Web Server** | Puma | Multi-threaded Ruby web server |
+| **Hypervisor** | Cloud Hypervisor | Rust-based VMM, smaller attack surface than QEMU |
 | **Storage** | SPDK | User-mode storage for high performance |
 | **Networking** | IPsec + nftables | Encrypted VPN + firewalls |
 | **Frontend** | Tailwind CSS, jQuery | Server-side rendering via Roda |
-| **Testing** | RSpec | Standard Ruby testing |
+| **Testing** | RSpec + WebMock + Capybara | ~429 spec files |
+| **Linting** | RuboCop + Brakeman | Standard + security scanning |
 | **Containers** | Docker | For control plane deployment |
+| **Also** | Go 1.24 | Used for Kubernetes components only |
 
 **Fun fact:** Jeremy Evans maintains Roda, Sequel, AND Rodauth — so they all work seamlessly together.
 
@@ -72,32 +88,74 @@ Ubicloud follows a **control plane / data plane** model:
 
 | Service | Description |
 |---------|-------------|
-| **Elastic Compute** | VMs via Cloud Hypervisor, isolated in Linux namespaces |
-| **Block Storage** | Non-replicated, SPDK-based, encrypted at rest |
-| **Networking** | IPsec encryption, IPv4/IPv6 dual-stack, private VNets |
-| **Firewall** | nftables-based, per-VM rules |
-| **Load Balancer** | nftables-based traffic distribution |
-| **Managed Postgres** | Hosted PostgreSQL service |
-| **Kubernetes (K8s)** | Managed container orchestration |
-| **GitHub Actions Runners** | CI/CD runner hosting |
-| **AI Inference** | GPU-based inference infrastructure |
-| **IAM** | Attribute-Based Access Control (ABAC) |
+| **Elastic Compute** | VMs via Cloud Hypervisor, multiple families (standard, burstable, premium, GPU), x64 + arm64 |
+| **Block Storage** | Non-replicated, SPDK-based, AES-256-GCM encrypted at rest, per-disk I/O limits |
+| **Networking** | IPsec encryption, IPv4/IPv6 dual-stack, private subnets |
+| **Firewall** | nftables-based, per-subnet or per-VM rules |
+| **Load Balancer** | nftables-based, auto TLS via ACME/ZeroSSL |
+| **Managed Postgres** | Full managed service, ParadeDB + Lantern extensions, backup timelines |
+| **Kubernetes (K8s)** | K8s v1.32-v1.34, etcd backups, nodepools |
+| **GitHub Actions Runners** | Deep GitHub App integration, MinIO-backed caching, AWS spot spillover |
+| **AI Inference** | GPU passthrough (IOMMU), GPU partitioning, RunPod + HuggingFace integration |
+| **Object Storage** | MinIO clusters (S3-compatible) |
+| **Monitoring** | VictoriaMetrics + Grafana dashboards |
+| **IAM** | ABAC with projects, tags, OIDC providers, API keys |
 
 ---
 
 ## 5. Key Technical Deep Dives
 
-### 5a. Control Plane Architecture (Prog/Semaphore Pattern)
+### 5a. The "Strand" State Machine (Most Important Concept!)
 
-Ubicloud uses a custom **workflow orchestration system** built on two core concepts:
+This is Ubicloud's most distinctive architectural pattern. A **Strand** (`model/strand.rb`) is a **persistent state machine stored in PostgreSQL**:
 
-- **`Prog` classes** — Workflow programs that manage the lifecycle of cloud resources. They can "bud" (spawn child workflows), "reap" (collect results), push/pop frames onto a stack, and "nap" (wait/sleep). Think of them as state machines for resource provisioning.
+```
+┌─────────────────────────────────────────────┐
+│  Strand (one row in PostgreSQL)             │
+│                                             │
+│  prog:  "Vm::Nexus"    (which program)      │
+│  label: "start"        (current state)      │
+│  stack: [...]          (JSONB data)         │
+│  lease: <timestamp>    (who owns it)        │
+└─────────────────────────────────────────────┘
+```
 
-- **`Semaphores`** — Coordination primitives for managing concurrent access to resources. Increment/decrement to control parallel operations.
+**Flow control uses Ruby exceptions:**
+- **`Hop`** — transition to a new state
+- **`Nap`** — sleep and retry later
+- **`Pop`** — return to parent strand
+- **`Exit`** — complete the strand
+- **`Bud`** — spawn a child strand
 
-- **`ResourceMethods`** — Common patterns for CRUD operations on cloud resources.
+**Distributed concurrency:** Strands are leased via `SELECT ... FOR NO KEY UPDATE SKIP LOCKED`. Leases auto-expire after 120 seconds for fault tolerance. Exponential backoff on retries.
 
-This is basically their own lightweight orchestration framework — no Kubernetes or external workflow engines needed.
+**Why this matters:** No external workflow engine needed (no Temporal, no Airflow, no message queues). All state lives in PostgreSQL with full ACID guarantees. You can debug running workflows with plain SQL.
+
+### 5a-ii. The "Respirate" Scheduler
+
+The background process `bin/respirate` runs `Scheduling::Dispatcher`:
+- Thread pool (default 8 threads) scans for runnable strands
+- Uses `SizedQueue` for backpressure
+- **"Apoptosis" pattern:** Each strand thread has a paired watchdog — if a strand runs >91 seconds, the **entire process self-terminates** (like biological cell death) to prevent resource leaks
+- Supports partitioned mode for horizontal scaling across multiple respirate processes
+- Emits p50/p75/p95/p99 metrics every 200 strand runs
+
+### 5a-iii. Prog Classes & Semaphores
+
+- **`Prog` classes** (~101 in the codebase) — Each manages the lifecycle of one resource type (e.g., `Prog::Vm::Nexus` for VMs, `Prog::Postgres::PostgresResourceNexus` for managed Postgres). They define state transitions using `hop`, `nap`, `pop`, `bud`.
+
+- **`Semaphores`** — Coordination primitives for controlling concurrent access to resources (increment/decrement).
+
+- **`ResourceMethods`** — Common CRUD patterns for cloud resources.
+
+### 5a-iv. UBID — Custom ID System
+
+Ubicloud uses **UBID** (Ubicloud Unique ID) — a UUIDv8-compatible format that encodes:
+- A **type prefix** (2 chars, base32) — e.g., "vm" for VMs, "pg" for Postgres
+- A timestamp
+- Parity bits
+
+You can look at any UBID and immediately know what resource type it is.
 
 ### 5b. Virtualization
 
@@ -130,6 +188,39 @@ They also built **`bdev_ubi`** — a custom SPDK bdev that provides **copy-on-ac
 - **nftables** for firewalls (similar to Red Hat's approach)
 - **Dual-stack** IPv4 + IPv6
 - Each customer VM isolated in a separate **network namespace**
+
+### 5e. VM Lifecycle Example (How It All Fits Together)
+
+This is great for showing you understand the system end-to-end:
+
+```
+1. User requests VM via console/API
+   └─► Roda route (routes/project/vm.rb)
+       └─► Prog::Vm::Nexus.assemble()
+           ├─ Validates project, location, size, storage
+           ├─ Creates VM record + NIC + private subnet
+           └─ Creates Strand: prog="Vm::Nexus", label="start"
+
+2. Respirate scheduler picks up the strand
+   └─► Runs Prog::Vm::Nexus through states:
+       start → allocate_host → prepare_host → bootstrap_rhizome
+       → setup_storage (SPDK) → configure_networking (IPsec)
+       → start Cloud Hypervisor → wait
+
+3. Host allocation (Scheduling::Allocator) scores candidates by:
+   ├─ CPU/memory/storage availability
+   ├─ Target utilization (72% standard, 85% premium)
+   ├─ Location preference, GPU availability
+   ├─ Random jitter for load distribution
+   └─ VmHostSlice reuse for burstable VMs
+```
+
+### 5f. Engineering Culture Signals
+
+- **Commit messages:** Follow Linux kernel style. Commit messages (not code comments) are the primary way to record design intent (`COMMIT_MESSAGES.md`)
+- **No Rails:** Deliberate choice — lighter footprint, faster boot, better SQL control
+- **Codebase size:** ~1,286 Ruby files, ~110 models, ~101 progs, ~330 migrations, ~429 spec files
+- **"Cloudification":** `Prog::Vm::HostNexus` auto-discovers host topology (CPU, memory, storage, network, PCI devices) via `Prog::LearnCpu`, `LearnMemory`, `LearnStorage`, etc.
 
 ---
 
@@ -192,8 +283,8 @@ A: SPDK in user space with layered bdevs — async I/O at the bottom, encryption
 
 ### Architecture & Design Questions
 
-**Q: Why not use Kubernetes for orchestration?**
-A: They built their own Prog/Semaphore system in Ruby. Lighter weight, fits their needs, avoids the complexity of K8s for internal orchestration.
+**Q: Why not use Temporal/Airflow/K8s for orchestration?**
+A: The Strand pattern stores all state in PostgreSQL — zero infra dependencies beyond Postgres, full ACID guarantees, debuggable with plain SQL. No message queues, no external workflow engines. The apoptosis pattern handles stuck strands elegantly.
 
 **Q: How does Ubicloud compare to AWS?**
 A: 3x cheaper for compute, 30x cheaper for egress. Open source (AGPL). Runs on bare metal from any provider. Covers the essential 10% of services.
@@ -213,8 +304,9 @@ A: Standard technical interviews, possibly including an AI-assisted project sess
 
 ## 10. Things to Study Before the Interview
 
-- [ ] Clone and explore the [Ubicloud repo](https://github.com/ubicloud/ubicloud) — look at `loader.rb`, `prog/` directory, `model/` directory
-- [ ] Read the `DEVELOPERS.md` file for setup instructions
+- [ ] Clone and explore the [Ubicloud repo](https://github.com/ubicloud/ubicloud)
+- [ ] **Priority files to read:** `model/strand.rb`, `prog/base.rb`, `scheduling/dispatcher.rb`, `scheduling/allocator.rb`, `prog/vm/nexus.rb`, `ubid.rb`, `config.rb`
+- [ ] Read `DEVELOPERS.md` (internal codename "Clover") and `COMMIT_MESSAGES.md`
 - [ ] Understand Cloud Hypervisor basics vs QEMU vs Firecracker
 - [ ] Review SPDK concepts (bdevs, user-space storage)
 - [ ] Know IPsec fundamentals
@@ -223,6 +315,7 @@ A: Standard technical interviews, possibly including an AI-assisted project sess
 - [ ] Understand ABAC (Attribute-Based Access Control) vs RBAC
 - [ ] Know the basics of btrfs and copy-on-write
 - [ ] If relevant: managed Postgres architecture, distributed inference (DeepSeek, Kimi architectures)
+- [ ] Understand `SELECT ... FOR NO KEY UPDATE SKIP LOCKED` (PostgreSQL advisory locking pattern)
 
 ---
 
