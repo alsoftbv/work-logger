@@ -7,6 +7,7 @@ struct WlogOptions
     std::string client;
     double hours = 0.0;
     std::string message;
+    bool message_set = false;
     std::string day;
     std::string month;
     std::string invoice_date;

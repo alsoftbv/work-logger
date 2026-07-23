@@ -2,6 +2,7 @@
 #include <iostream>
 #include <chrono>
 #include <iomanip>
+#include <regex>
 #include <sstream>
 
 #include "command/log.hpp"
@@ -44,6 +45,16 @@ int main(int argc, char **argv)
     app.add_flag("--today,-t", opts.today_only, "Show only today's log (use with -s)");
 
     CLI11_PARSE(app, argc, argv);
+
+    opts.message_set = app.count("message") > 0;
+
+    if (opts.day.empty() &&
+        std::regex_match(opts.message, std::regex("^\\d{4}-\\d{2}-\\d{2}$")))
+    {
+        opts.day = opts.message;
+        opts.message.clear();
+        opts.message_set = false;
+    }
 
     opts.month = normalize_month(opts.month);
 

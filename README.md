@@ -37,6 +37,8 @@ wlog <client-id>
 ```bash
 wlog <client> <hours> "description"
 wlog <client> <hours> "description" <date>   # specific date (YYYY-MM-DD)
+wlog <client> <hours>                        # prompts for the description
+wlog <client> <hours> <date>                 # same, for a specific date
 ```
 
 ### View Logs
@@ -60,7 +62,7 @@ wlog <client> --invoice --report --month 2026-01 # both for specific month
 
 | Flag | Description |
 |------|-------------|
-| `--show, -s` | Show work logs |
+| `--show, --list, -s` | Show work logs |
 | `--today, -t` | Filter to today only (with --show) |
 | `--invoice, -i` | Generate invoice PDF |
 | `--report, -r` | Generate work log PDF |

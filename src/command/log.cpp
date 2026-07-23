@@ -13,6 +13,11 @@
 #include <regex>
 #include <vector>
 #include <algorithm>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <optional>
+#include <unistd.h>
 
 static std::string get_today()
 {
@@ -47,6 +52,60 @@ static bool is_valid_date(const std::string &date)
     return std::regex_match(date, date_regex);
 }
 
+static std::string format_hours(double hours)
+{
+    std::ostringstream oss;
+    oss << std::fixed << std::setprecision(1) << hours;
+    return oss.str();
+}
+
+static std::optional<std::string> edit_message_in_editor(const std::string &initial)
+{
+    namespace fs = std::filesystem;
+    fs::path path = fs::temp_directory_path() / ("wlog_" + std::to_string(getpid()) + ".txt");
+
+    {
+        std::ofstream out(path);
+        out << initial << "\n";
+    }
+
+    const char *editor = std::getenv("VISUAL");
+    if (!editor || !*editor)
+        editor = std::getenv("EDITOR");
+    if (!editor || !*editor)
+        editor = "vim";
+
+    std::error_code before_ec, after_ec;
+    auto before = fs::last_write_time(path, before_ec);
+
+    int rc = std::system((std::string(editor) + " \"" + path.string() + "\"").c_str());
+
+    auto after = fs::last_write_time(path, after_ec);
+    bool saved = !before_ec && !after_ec && after != before;
+
+    std::string message;
+    if (rc == 0 && saved)
+    {
+        std::ifstream in(path);
+        std::string line;
+        while (std::getline(in, line))
+        {
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t'))
+                line.pop_back();
+            if (line.empty())
+                continue;
+            if (!message.empty())
+                message += " ";
+            message += line;
+        }
+    }
+    fs::remove(path);
+
+    if (rc != 0 || !saved)
+        return std::nullopt;
+    return message;
+}
+
 void run_setup()
 {
     SetupFlow::start();
@@ -67,13 +126,37 @@ void run_log(const WlogOptions &opts)
         return;
     }
 
-    ClientManager::add_work_log(opts.client, date, opts.hours, opts.message);
-
     ClientData client = ClientManager::load(opts.client);
-    std::cout << std::endl << "Logged " << opts.hours << " hours for " << client.name
+
+    const WorkLog *existing = nullptr;
+    auto month_it = client.logs.find(date.substr(0, 7));
+    if (month_it != client.logs.end())
+    {
+        auto date_it = month_it->second.find(date);
+        if (date_it != month_it->second.end())
+            existing = &date_it->second;
+    }
+
+    std::string message = opts.message;
+
+    if (!opts.message_set && isatty(STDIN_FILENO))
+    {
+        auto edited = edit_message_in_editor(existing ? existing->message : "");
+        if (!edited)
+        {
+            std::cout << "Not saved, nothing logged." << std::endl;
+            return;
+        }
+        message = *edited;
+    }
+
+    ClientManager::add_work_log(opts.client, date, opts.hours, message);
+
+    std::cout << std::endl << (existing ? "Updated" : "Logged") << " "
+              << format_hours(opts.hours) << " hours for " << client.name
               << " on " << date;
-    if (!opts.message.empty())
-        std::cout << ": " << opts.message;
+    if (!message.empty())
+        std::cout << ": " << message;
     std::cout << std::endl;
 }
 
