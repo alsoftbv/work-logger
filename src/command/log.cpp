@@ -5,6 +5,7 @@
 #include "flow/client.hpp"
 #include "invoice/generator.hpp"
 #include "report/work_log.hpp"
+#include "billing/constants.hpp"
 #include <iostream>
 #include <chrono>
 #include <iomanip>
@@ -20,6 +21,23 @@ static std::string get_today()
     std::tm tm = *std::localtime(&now_time);
     std::ostringstream oss;
     oss << std::put_time(&tm, "%Y-%m-%d");
+    return oss.str();
+}
+
+static std::string format_currency(double amount, const std::string &currency)
+{
+    std::ostringstream oss;
+    oss << std::fixed << std::setprecision(2);
+
+    if (currency == "EUR")
+        oss << "€ " << amount;
+    else if (currency == "USD")
+        oss << "$ " << amount;
+    else if (currency == "GBP")
+        oss << "£ " << amount;
+    else
+        oss << currency << " " << amount;
+
     return oss.str();
 }
 
@@ -138,6 +156,11 @@ void run_show(const WlogOptions &opts)
 
     std::cout << std::string(40, '-') << std::endl;
     std::cout << "Total: " << std::fixed << std::setprecision(1) << total << " hours" << std::endl;
+
+    Billing::AmountBreakdown amounts = Billing::calculate_amounts(total, client.hourly_rate);
+    std::string currency = ConfigManager::load().company.currency;
+    std::cout << "Amount: " << format_currency(amounts.subtotal, currency)
+              << " (" << format_currency(amounts.total, currency) << " incl. VAT)" << std::endl;
 }
 
 void run_invoice(const WlogOptions &opts)
