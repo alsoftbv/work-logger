@@ -65,7 +65,6 @@ TEST_F(ConfigTest, EnsureDirectoriesCreated)
     ConfigManager::ensure_directories();
 
     EXPECT_TRUE(fs::exists(ConfigManager::get_config_dir()));
-    EXPECT_TRUE(fs::exists(ConfigManager::get_clients_dir()));
     EXPECT_TRUE(fs::exists(ConfigManager::get_logos_dir()));
 }
 

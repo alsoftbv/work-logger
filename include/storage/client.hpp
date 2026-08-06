@@ -33,7 +33,6 @@ struct ClientData
 class ClientManager
 {
 public:
-    static std::string get_client_path(const std::string &client_id);
     static bool client_exists(const std::string &client_id);
     static ClientData load(const std::string &client_id);
     static void save(const std::string &client_id, const ClientData &data);

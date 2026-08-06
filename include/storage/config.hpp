@@ -33,8 +33,6 @@ class ConfigManager
 {
 public:
     static std::string get_config_dir();
-    static std::string get_config_path();
-    static std::string get_clients_dir();
     static std::string get_logos_dir();
 
     static bool config_exists();

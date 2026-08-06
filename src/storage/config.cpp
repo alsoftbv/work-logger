@@ -1,5 +1,5 @@
 #include "storage/config.hpp"
-#include <fstream>
+#include "storage/database.hpp"
 #include <cstdlib>
 #include <filesystem>
 
@@ -15,16 +15,6 @@ std::string ConfigManager::get_config_dir()
     return std::string(home) + "/.wlog";
 }
 
-std::string ConfigManager::get_config_path()
-{
-    return get_config_dir() + "/config.json";
-}
-
-std::string ConfigManager::get_clients_dir()
-{
-    return get_config_dir() + "/clients";
-}
-
 std::string ConfigManager::get_logos_dir()
 {
     return get_config_dir() + "/logos";
@@ -32,39 +22,78 @@ std::string ConfigManager::get_logos_dir()
 
 bool ConfigManager::config_exists()
 {
-    return fs::exists(get_config_path());
+    if (!Database::db_exists())
+    {
+        return false;
+    }
+
+    auto db = Database::open();
+    SQLite::Statement query(db, "SELECT COUNT(*) FROM company");
+    query.executeStep();
+    return query.getColumn(0).getInt() > 0;
 }
 
 void ConfigManager::ensure_directories()
 {
     fs::create_directories(get_config_dir());
-    fs::create_directories(get_clients_dir());
     fs::create_directories(get_logos_dir());
 }
 
 AppConfig ConfigManager::load()
 {
-    std::ifstream file(get_config_path());
-    if (!file.is_open())
+    AppConfig config;
+    if (!Database::db_exists())
     {
-        return AppConfig{};
+        return config;
     }
 
-    nlohmann::json j;
-    file >> j;
-    return j.get<AppConfig>();
+    auto db = Database::open();
+    SQLite::Statement query(db,
+        "SELECT name, address_line1, address_line2, kvk, btw, "
+        "bank_account, tag, logo_path, currency FROM company WHERE id = 1");
+
+    if (query.executeStep())
+    {
+        config.company.name = query.getColumn(0).getString();
+        config.company.address_line1 = query.getColumn(1).getString();
+        config.company.address_line2 = query.getColumn(2).getString();
+        config.company.kvk = query.getColumn(3).getString();
+        config.company.btw = query.getColumn(4).getString();
+        config.company.bank_account = query.getColumn(5).getString();
+        config.company.tag = query.getColumn(6).getString();
+        config.company.logo_path = query.getColumn(7).getString();
+        config.company.currency = query.getColumn(8).getString();
+    }
+
+    return config;
 }
 
 void ConfigManager::save(const AppConfig &config)
 {
-    ensure_directories();
+    auto db = Database::open();
+    SQLite::Statement stmt(db,
+        "INSERT INTO company (id, name, address_line1, address_line2, kvk, btw, "
+        "bank_account, tag, logo_path, currency) "
+        "VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+        "ON CONFLICT(id) DO UPDATE SET "
+        "name = excluded.name, "
+        "address_line1 = excluded.address_line1, "
+        "address_line2 = excluded.address_line2, "
+        "kvk = excluded.kvk, "
+        "btw = excluded.btw, "
+        "bank_account = excluded.bank_account, "
+        "tag = excluded.tag, "
+        "logo_path = excluded.logo_path, "
+        "currency = excluded.currency");
 
-    std::ofstream file(get_config_path());
-    if (!file.is_open())
-    {
-        throw std::runtime_error("Could not open config file for writing");
-    }
-
-    nlohmann::json j = config;
-    file << j.dump(2);
+    stmt.bind(1, config.company.name);
+    stmt.bind(2, config.company.address_line1);
+    stmt.bind(3, config.company.address_line2);
+    stmt.bind(4, config.company.kvk);
+    stmt.bind(5, config.company.btw);
+    stmt.bind(6, config.company.bank_account);
+    stmt.bind(7, config.company.tag);
+    stmt.bind(8, config.company.logo_path);
+    stmt.bind(9, config.company.currency);
+    stmt.exec();
 }

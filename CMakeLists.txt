@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.15)
 
 project(work-logger
-        VERSION 0.1.1
+        VERSION 0.2.0
         DESCRIPTION "Work logging tool for freelancers"
         LANGUAGES CXX)
 
@@ -40,7 +40,18 @@ set(LIBHPDF_STATIC ON CACHE BOOL "" FORCE)
 set(LIBHPDF_SHARED OFF CACHE BOOL "" FORCE)
 set(CMAKE_DISABLE_FIND_PACKAGE_PNG ON)
 
-FetchContent_MakeAvailable(cli11 json libharu)
+FetchContent_Declare(
+    sqlitecpp
+    QUIET
+    GIT_REPOSITORY https://github.com/SRombauts/SQLiteCpp.git
+    GIT_TAG 3.3.2
+)
+
+set(SQLITECPP_INTERNAL_SQLITE ON CACHE BOOL "" FORCE)
+set(SQLITECPP_RUN_CPPLINT OFF CACHE BOOL "" FORCE)
+set(SQLITECPP_RUN_CPPCHECK OFF CACHE BOOL "" FORCE)
+
+FetchContent_MakeAvailable(cli11 json libharu sqlitecpp)
 
 option(BUILD_TESTING "Build tests" OFF)
 

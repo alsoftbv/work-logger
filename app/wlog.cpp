@@ -32,6 +32,7 @@ int main(int argc, char **argv)
 
     WlogOptions opts;
 
+    app.set_version_flag("--version,-v", std::string("wlog ") + WLOG_VERSION);
     app.add_flag("--setup", opts.setup, "Run business or client setup");
     app.add_option("client", opts.client, "Client identifier");
     app.add_option("hours", opts.hours, "Hours worked");
