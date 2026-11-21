@@ -5,6 +5,7 @@
 #include <hpdf.h>
 #include "storage/config.hpp"
 #include "storage/client.hpp"
+#include "storage/expense.hpp"
 
 struct WorkLogEntry
 {
@@ -21,10 +22,13 @@ struct WorkLogReportData
     std::string currency;
     double hourly_rate;
     double total_hours;
+    double hours_amount;
+    double expenses_total;
     double subtotal;
     double vat;
     double total;
     std::vector<WorkLogEntry> entries;
+    std::vector<Expense> expenses;
 };
 
 class WorkLogPDFBuilder
@@ -37,9 +41,18 @@ public:
     void save(const std::string &output_path);
 
 private:
-    void draw_header();
-    void draw_table_header(float y);
-    float draw_table_rows(float y);
+    struct TableRow
+    {
+        std::string date;
+        std::string value;
+        std::string text;
+    };
+
+    float draw_header();
+    void draw_table_header(float y, const char *value_label, const char *text_label);
+    float draw_table(float y, const std::vector<TableRow> &rows, const char *value_label, const char *text_label);
+    float draw_work_log_table(float y);
+    float draw_expenses_table(float y);
     void draw_summary(float y);
 
     void draw_rounded_rect(float x, float y, float width, float height, float radius);

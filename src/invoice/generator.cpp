@@ -2,6 +2,7 @@
 #include "billing/constants.hpp"
 #include "storage/config.hpp"
 #include "storage/client.hpp"
+#include "storage/expense.hpp"
 #include <chrono>
 #include <iomanip>
 #include <sstream>
@@ -186,8 +187,8 @@ float PDFBuilder::draw_table()
 {
     float y = PAGE_HEIGHT - MARGIN - 252;
     draw_table_header(y);
-    draw_table_row(y - 28);
-    return draw_totals(y - 73);
+    float last_y = draw_table_rows(y - 28);
+    return draw_totals(last_y - 45);
 }
 
 void PDFBuilder::draw_table_header(float y)
@@ -205,21 +206,78 @@ void PDFBuilder::draw_table_header(float y)
     HPDF_Page_EndText(page_);
 }
 
-void PDFBuilder::draw_table_row(float y)
+float PDFBuilder::draw_table_rows(float y)
 {
-    set_color(0);
-    set_font(true, 10);
-    text(MARGIN + 15, y, "Hours");
+    const float row_gap = 22;
+    const float line_height = 13;
+    const float item_width = 280 - (MARGIN + 15) - 10;
 
-    set_font(false, 10);
-    std::ostringstream hours;
-    hours << std::fixed << std::setprecision(0) << data_.total_hours;
+    auto row = [&](const std::string &item, const std::string &quantity, double rate, double amount) {
+        set_color(0);
+        set_font(true, 10);
+        std::vector<std::string> lines = wrap_text(item, item_width);
+        if (lines.empty())
+            lines.push_back("");
 
-    HPDF_Page_BeginText(page_);
-    HPDF_Page_TextOut(page_, 280, y, hours.str().c_str());
-    HPDF_Page_TextOut(page_, 380, y, format_currency(data_.hourly_rate).c_str());
-    HPDF_Page_TextOut(page_, 480, y, format_currency(data_.subtotal).c_str());
-    HPDF_Page_EndText(page_);
+        float line_y = y;
+        for (const auto &line : lines)
+        {
+            text(MARGIN + 15, line_y, line);
+            line_y -= line_height;
+        }
+
+        set_font(false, 10);
+        HPDF_Page_BeginText(page_);
+        HPDF_Page_TextOut(page_, 280, y, quantity.c_str());
+        HPDF_Page_TextOut(page_, 380, y, format_currency(rate).c_str());
+        HPDF_Page_TextOut(page_, 480, y, format_currency(amount).c_str());
+        HPDF_Page_EndText(page_);
+
+        float last_line_y = y - (lines.size() - 1) * line_height;
+        y = last_line_y - row_gap;
+        return last_line_y;
+    };
+
+    float last_y = y;
+
+    if (data_.total_hours > 0)
+    {
+        std::ostringstream hours;
+        hours << std::fixed << std::setprecision(0) << data_.total_hours;
+        last_y = row("Hours", hours.str(), data_.hourly_rate, data_.hours_amount);
+    }
+
+    for (const auto &expense : data_.expenses)
+        last_y = row(expense.description.empty() ? "Expense" : expense.description, "1", expense.amount, expense.amount);
+
+    return last_y;
+}
+
+std::vector<std::string> PDFBuilder::wrap_text(const std::string &input, float max_width)
+{
+    std::vector<std::string> lines;
+    std::string current;
+    std::istringstream words(input);
+    std::string word;
+
+    while (words >> word)
+    {
+        std::string candidate = current.empty() ? word : current + " " + word;
+        if (HPDF_Page_TextWidth(page_, candidate.c_str()) <= max_width || current.empty())
+        {
+            current = candidate;
+        }
+        else
+        {
+            lines.push_back(current);
+            current = word;
+        }
+    }
+
+    if (!current.empty())
+        lines.push_back(current);
+
+    return lines;
 }
 
 float PDFBuilder::draw_totals(float y)
@@ -314,9 +372,11 @@ InvoiceData InvoiceGenerator::prepare_data(const std::string &client_id, const s
 
     std::string month_key = month.empty() ? ClientManager::get_previous_month_key() : month;
     double total_hours = ClientManager::get_month_total_hours(client, month_key);
+    std::vector<Expense> expenses = ExpenseManager::list(client_id, month_key);
+    double expenses_total = ExpenseManager::total(expenses);
 
-    if (total_hours <= 0)
-        throw std::runtime_error("No hours logged for " + month_key);
+    if (total_hours <= 0 && expenses.empty())
+        throw std::runtime_error("No hours or expenses logged for " + month_key);
 
     std::tm tm = {};
     if (!invoice_date.empty())
@@ -340,7 +400,7 @@ InvoiceData InvoiceGenerator::prepare_data(const std::string &client_id, const s
     std::ostringstream due_ss;
     due_ss << std::put_time(&tm, "%Y-%m-%d");
 
-    Billing::AmountBreakdown amounts = Billing::calculate_amounts(total_hours, client.hourly_rate);
+    Billing::AmountBreakdown amounts = Billing::calculate_amounts(total_hours, client.hourly_rate, expenses_total);
 
     InvoiceData data;
     data.invoice_number = config.company.tag + "-" + client.tag + "-" + month_key;
@@ -363,6 +423,8 @@ InvoiceData InvoiceGenerator::prepare_data(const std::string &client_id, const s
 
     data.total_hours = total_hours;
     data.hourly_rate = client.hourly_rate;
+    data.hours_amount = total_hours * client.hourly_rate;
+    data.expenses = expenses;
     data.subtotal = amounts.subtotal;
     data.vat = amounts.vat;
     data.total = amounts.total;

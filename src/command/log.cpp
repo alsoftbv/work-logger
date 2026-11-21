@@ -1,10 +1,12 @@
 #include "command/log.hpp"
 #include "storage/config.hpp"
 #include "storage/client.hpp"
+#include "storage/expense.hpp"
 #include "flow/setup.hpp"
 #include "flow/client.hpp"
 #include "invoice/generator.hpp"
 #include "report/work_log.hpp"
+#include "report/receipts.hpp"
 #include "billing/constants.hpp"
 #include <iostream>
 #include <chrono>
@@ -160,6 +162,72 @@ void run_log(const WlogOptions &opts)
     std::cout << std::endl;
 }
 
+void run_expense(const WlogOptions &opts)
+{
+    std::string date = opts.day.empty() ? get_today() : opts.day;
+
+    if (!is_valid_date(date))
+    {
+        std::cerr << "Invalid date format. Use YYYY-MM-DD." << std::endl;
+        return;
+    }
+
+    if (opts.hours <= 0)
+    {
+        std::cerr << "Expense amount must be greater than zero." << std::endl;
+        return;
+    }
+
+    if (!opts.attach.empty())
+    {
+        if (!std::filesystem::is_regular_file(opts.attach))
+        {
+            std::cerr << "Receipt file not found: " << opts.attach << std::endl;
+            return;
+        }
+        if (!ExpenseManager::is_supported_receipt(opts.attach))
+        {
+            std::cerr << "Unsupported receipt format. Use PDF, JPEG or PNG." << std::endl;
+            return;
+        }
+        Receipts::check(opts.attach);
+    }
+
+    std::string description = opts.message;
+
+    if (!opts.message_set && isatty(STDIN_FILENO))
+    {
+        auto edited = edit_message_in_editor("");
+        if (!edited)
+        {
+            std::cout << "Not saved, no expense added." << std::endl;
+            return;
+        }
+        description = *edited;
+    }
+
+    Expense expense = ExpenseManager::add(opts.client, date, description, opts.hours, opts.attach);
+
+    ClientData client = ClientManager::load(opts.client);
+    std::string currency = ConfigManager::load().company.currency;
+
+    std::cout << std::endl << "Added expense #" << expense.id << " for " << client.name
+              << " on " << date << ": " << format_currency(expense.amount, currency);
+    if (!description.empty())
+        std::cout << " " << description;
+    if (!expense.receipt_path.empty())
+        std::cout << " (receipt attached)";
+    std::cout << std::endl;
+}
+
+void run_remove_expense(const WlogOptions &opts)
+{
+    if (ExpenseManager::remove(opts.client, opts.remove_expense))
+        std::cout << "Removed expense #" << opts.remove_expense << "." << std::endl;
+    else
+        std::cerr << "Expense #" << opts.remove_expense << " not found for " << opts.client << "." << std::endl;
+}
+
 void run_show(const WlogOptions &opts)
 {
     ClientData client = ClientManager::load(opts.client);
@@ -196,52 +264,82 @@ void run_show(const WlogOptions &opts)
         month_display = name_oss.str();
     }
 
+    std::vector<std::pair<std::string, WorkLog>> sorted_logs;
+    auto month_it = client.logs.find(month_key);
+    if (month_it != client.logs.end())
+    {
+        for (const auto &[date, log] : month_it->second)
+        {
+            if (opts.today_only && date != today_date)
+                continue;
+            sorted_logs.push_back({date, log});
+        }
+    }
+
+    std::vector<Expense> expenses;
+    for (const auto &expense : ExpenseManager::list(opts.client, month_key))
+    {
+        if (opts.today_only && expense.date != today_date)
+            continue;
+        expenses.push_back(expense);
+    }
+
     std::cout << client.name << " - " << month_display << std::endl;
     std::cout << std::string(40, '-') << std::endl;
 
-    if (client.logs.count(month_key) == 0 || client.logs.at(month_key).empty())
+    if (sorted_logs.empty() && expenses.empty())
     {
         std::cout << "No logs for this " << (opts.today_only ? "day" : "month") << "." << std::endl;
-        return;
-    }
-
-    std::vector<std::pair<std::string, WorkLog>> sorted_logs;
-    for (const auto &[date, log] : client.logs.at(month_key))
-    {
-        if (opts.today_only && date != today_date)
-            continue;
-        sorted_logs.push_back({date, log});
-    }
-
-    if (sorted_logs.empty())
-    {
-        std::cout << "No logs for today." << std::endl;
         return;
     }
 
     std::sort(sorted_logs.begin(), sorted_logs.end(),
               [](const auto &a, const auto &b) { return a.first < b.first; });
 
-    double total = 0.0;
-    for (const auto &[date, log] : sorted_logs)
-    {
+    auto short_date = [](const std::string &date) {
         std::tm dtm = {};
         std::istringstream dss(date);
         dss >> std::get_time(&dtm, "%Y-%m-%d");
         std::ostringstream doss;
         doss << std::put_time(&dtm, "%b %d");
+        return doss.str();
+    };
 
-        std::cout << doss.str() << "   "
+    std::string currency = ConfigManager::load().company.currency;
+
+    double total = 0.0;
+    for (const auto &[date, log] : sorted_logs)
+    {
+        std::cout << short_date(date) << "   "
                   << std::fixed << std::setprecision(1) << log.hours << "h   "
                   << log.message << std::endl;
         total += log.hours;
     }
 
-    std::cout << std::string(40, '-') << std::endl;
-    std::cout << "Total: " << std::fixed << std::setprecision(1) << total << " hours" << std::endl;
+    if (!sorted_logs.empty())
+    {
+        std::cout << std::string(40, '-') << std::endl;
+        std::cout << "Total: " << std::fixed << std::setprecision(1) << total << " hours" << std::endl;
+    }
 
-    Billing::AmountBreakdown amounts = Billing::calculate_amounts(total, client.hourly_rate);
-    std::string currency = ConfigManager::load().company.currency;
+    double expenses_total = ExpenseManager::total(expenses);
+    if (!expenses.empty())
+    {
+        std::cout << std::endl << "Expenses" << std::endl;
+        std::cout << std::string(40, '-') << std::endl;
+        for (const auto &expense : expenses)
+        {
+            std::cout << "#" << expense.id << "  " << short_date(expense.date) << "   "
+                      << format_currency(expense.amount, currency) << "   " << expense.description;
+            if (!expense.receipt_path.empty())
+                std::cout << " [receipt]";
+            std::cout << std::endl;
+        }
+        std::cout << std::string(40, '-') << std::endl;
+        std::cout << "Expenses: " << format_currency(expenses_total, currency) << std::endl;
+    }
+
+    Billing::AmountBreakdown amounts = Billing::calculate_amounts(total, client.hourly_rate, expenses_total);
     std::cout << "Amount: " << format_currency(amounts.subtotal, currency)
               << " (" << format_currency(amounts.total, currency) << " incl. VAT)" << std::endl;
 }

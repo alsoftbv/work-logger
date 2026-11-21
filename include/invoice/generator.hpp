@@ -1,9 +1,11 @@
 #pragma once
 
 #include <string>
+#include <vector>
 #include <hpdf.h>
 #include "storage/config.hpp"
 #include "storage/client.hpp"
+#include "storage/expense.hpp"
 
 struct InvoiceData
 {
@@ -27,6 +29,8 @@ struct InvoiceData
 
     double total_hours;
     double hourly_rate;
+    double hours_amount;
+    std::vector<Expense> expenses;
     double subtotal;
     double vat;
     double total;
@@ -51,7 +55,8 @@ private:
     void draw_billed_to();
     float draw_table();
     void draw_table_header(float y);
-    void draw_table_row(float y);
+    float draw_table_rows(float y);
+    std::vector<std::string> wrap_text(const std::string &text, float max_width);
     float draw_totals(float y);
     void draw_footer(float y);
 

@@ -7,6 +7,7 @@ A CLI tool for freelancers to log work hours and generate invoices.
 - Log daily work hours per client
 - Generate PDF invoices with VAT calculation
 - Generate PDF work log reports
+- Bill expenses (things you bought for a client) with receipts attached to the report
 
 ## Installation
 
@@ -41,6 +42,22 @@ wlog <client> <hours>                        # prompts for the description
 wlog <client> <hours> <date>                 # same, for a specific date
 ```
 
+### Bill Expenses
+
+Log something you bought for a client. The amount is excluding VAT; VAT is added on the invoice like for hours.
+
+```bash
+wlog <client> <amount> "description" --attach receipt.pdf          # expense with receipt
+wlog <client> <amount> "description" 2026-01-15 --attach photo.jpg  # specific date
+wlog <client> <amount> "description" --expense                      # expense without receipt
+wlog <client> <amount> --attach receipt.pdf                         # prompts for the description
+wlog <client> --remove-expense <id>                                 # remove an expense (ids shown by --show)
+```
+
+Receipts (PDF, JPEG or PNG) are copied into `~/.wlog/receipts/<client>/`, so the original file can be deleted.
+Expenses appear as line items on the invoice and in an Expenses table in the work log report.
+The receipts themselves are appended to the end of the report PDF.
+
 ### View Logs
 
 ```bash
@@ -67,6 +84,9 @@ wlog <client> --invoice --report --month 2026-01 # both for specific month
 | `--invoice, -i` | Generate invoice PDF |
 | `--report, -r` | Generate work log PDF |
 | `--month, -m` | Specify month (YYYY-MM or just month number) |
+| `--expense, -e` | Log an expense (amount excl. VAT) instead of hours |
+| `--attach, -a` | Attach a receipt to the expense (implies `--expense`) |
+| `--remove-expense` | Remove an expense by id |
 | `--setup` | Run business setup |
 
 ## Building with Tests

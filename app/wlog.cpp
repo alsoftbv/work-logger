@@ -27,6 +27,7 @@ int main(int argc, char **argv)
 {
     CLI::App app{"Work logger - log hours and generate invoices"};
     app.usage("wlog <client> <hours> <message> [date]\n"
+              "       wlog <client> <amount> <message> [date] --expense [--attach <receipt>]\n"
               "       wlog <client> [OPTIONS]\n"
               "       wlog --setup [client]");
 
@@ -35,7 +36,7 @@ int main(int argc, char **argv)
     app.set_version_flag("--version,-v", std::string("wlog ") + WLOG_VERSION);
     app.add_flag("--setup", opts.setup, "Run business or client setup");
     app.add_option("client", opts.client, "Client identifier");
-    app.add_option("hours", opts.hours, "Hours worked");
+    app.add_option("hours", opts.hours, "Hours worked (or amount excl. VAT with --expense)");
     app.add_option("message", opts.message, "Work description");
     app.add_option("date", opts.day, "Date (YYYY-MM-DD), defaults to today");
     app.add_flag("--invoice,-i", opts.invoice, "Generate invoice for previous month");
@@ -44,6 +45,9 @@ int main(int argc, char **argv)
     app.add_option("--invoice-date,-d", opts.invoice_date, "Invoice date (YYYY-MM-DD), defaults to today");
     app.add_flag("--show,--list,-s", opts.show, "Show current month's work logs");
     app.add_flag("--today,-t", opts.today_only, "Show only today's log (use with -s)");
+    app.add_flag("--expense,-e", opts.expense, "Log an expense to bill (amount excl. VAT) instead of hours");
+    app.add_option("--attach,-a", opts.attach, "Receipt to attach to the expense (PDF, JPEG or PNG); implies --expense");
+    app.add_option("--remove-expense", opts.remove_expense, "Remove an expense by id (ids are shown with --show)");
 
     CLI11_PARSE(app, argc, argv);
 
@@ -138,6 +142,26 @@ int main(int argc, char **argv)
     if (opts.show)
     {
         run_show(opts);
+        return 0;
+    }
+
+    if (opts.remove_expense > 0)
+    {
+        run_remove_expense(opts);
+        return 0;
+    }
+
+    if (opts.expense || !opts.attach.empty())
+    {
+        try
+        {
+            run_expense(opts);
+        }
+        catch (const std::exception &e)
+        {
+            std::cerr << "Error: " << e.what() << std::endl;
+            return 1;
+        }
         return 0;
     }
 

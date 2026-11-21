@@ -11,9 +11,9 @@ namespace Billing
         double total;
     };
 
-    constexpr inline AmountBreakdown calculate_amounts(double hours, double hourly_rate)
+    constexpr inline AmountBreakdown calculate_amounts(double hours, double hourly_rate, double expenses = 0.0)
     {
-        double subtotal = hours * hourly_rate;
+        double subtotal = hours * hourly_rate + expenses;
         double vat = subtotal * VAT_RATE;
         return {
             .subtotal = subtotal,

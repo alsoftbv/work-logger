@@ -59,5 +59,16 @@ SQLite::Database Database::open()
         )
     )");
 
+    db.exec(R"(
+        CREATE TABLE IF NOT EXISTS expenses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+            date TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            amount REAL NOT NULL DEFAULT 0,
+            receipt_path TEXT NOT NULL DEFAULT ''
+        )
+    )");
+
     return db;
 }

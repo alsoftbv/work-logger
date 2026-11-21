@@ -1,9 +1,12 @@
 #include "report/work_log.hpp"
+#include "report/receipts.hpp"
 #include "billing/constants.hpp"
+#include <filesystem>
 #include <iomanip>
 #include <sstream>
 #include <algorithm>
 #include <stdexcept>
+#include <unistd.h>
 
 static void error_handler(HPDF_STATUS error_no, HPDF_STATUS detail_no, void *user_data)
 {
@@ -37,11 +40,12 @@ WorkLogPDFBuilder::~WorkLogPDFBuilder()
 
 void WorkLogPDFBuilder::build()
 {
-    draw_header();
-    float y = PAGE_HEIGHT - MARGIN - 90;
-    draw_table_header(y);
-    float end_y = draw_table_rows(y - 28);
-    draw_summary(end_y - 20);
+    float y = draw_header() - 37;
+    if (!data_.entries.empty())
+        y = draw_work_log_table(y) - 20;
+    if (!data_.expenses.empty())
+        y = draw_expenses_table(y) - 20;
+    draw_summary(y);
 }
 
 void WorkLogPDFBuilder::save(const std::string &output_path)
@@ -49,7 +53,7 @@ void WorkLogPDFBuilder::save(const std::string &output_path)
     HPDF_SaveToFile(pdf_, output_path.c_str());
 }
 
-void WorkLogPDFBuilder::draw_header()
+float WorkLogPDFBuilder::draw_header()
 {
     float y = PAGE_HEIGHT - MARGIN;
 
@@ -82,9 +86,10 @@ void WorkLogPDFBuilder::draw_header()
     }
 
     HPDF_Page_SetRGBFill(page_, 0, 0, 0);
+    return y;
 }
 
-void WorkLogPDFBuilder::draw_table_header(float y)
+void WorkLogPDFBuilder::draw_table_header(float y, const char *value_label, const char *text_label)
 {
     float col1 = MARGIN;
     float col2 = 180;
@@ -97,8 +102,8 @@ void WorkLogPDFBuilder::draw_table_header(float y)
     HPDF_Page_SetFontAndSize(page_, font_bold_, 10);
     HPDF_Page_BeginText(page_);
     HPDF_Page_TextOut(page_, col1 + 15, y + 2, "Date");
-    HPDF_Page_TextOut(page_, col2, y + 2, "Hours");
-    HPDF_Page_TextOut(page_, col3, y + 2, "Description");
+    HPDF_Page_TextOut(page_, col2, y + 2, value_label);
+    HPDF_Page_TextOut(page_, col3, y + 2, text_label);
     HPDF_Page_EndText(page_);
 }
 
@@ -109,7 +114,7 @@ float WorkLogPDFBuilder::add_new_page()
     return PAGE_HEIGHT - MARGIN;
 }
 
-float WorkLogPDFBuilder::draw_table_rows(float y)
+float WorkLogPDFBuilder::draw_table(float y, const std::vector<TableRow> &rows, const char *value_label, const char *text_label)
 {
     float col1 = MARGIN;
     float col2 = 180;
@@ -119,19 +124,22 @@ float WorkLogPDFBuilder::draw_table_rows(float y)
     float row_padding = 16;
     float min_y = MARGIN + 20;
 
+    draw_table_header(y, value_label, text_label);
+    y -= 28;
+
     HPDF_Page_SetFontAndSize(page_, font_, 10);
 
     bool alternate = false;
-    for (const auto &entry : data_.entries)
+    for (const auto &row : rows)
     {
-        std::vector<std::string> lines = wrap_text(entry.message, desc_max_width);
+        std::vector<std::string> lines = wrap_text(row.text, desc_max_width);
         int num_lines = std::max(1, static_cast<int>(lines.size()));
         float row_height = num_lines * line_height + row_padding;
 
         if (y - row_height < min_y)
         {
             y = add_new_page();
-            draw_table_header(y);
+            draw_table_header(y, value_label, text_label);
             y -= 28;
         }
 
@@ -145,11 +153,8 @@ float WorkLogPDFBuilder::draw_table_rows(float y)
         HPDF_Page_SetRGBFill(page_, 0, 0, 0);
         HPDF_Page_SetFontAndSize(page_, font_, 10);
         HPDF_Page_BeginText(page_);
-        HPDF_Page_TextOut(page_, col1 + 15, y, format_date(entry.date).c_str());
-
-        std::ostringstream hours_ss;
-        hours_ss << std::fixed << std::setprecision(1) << entry.hours;
-        HPDF_Page_TextOut(page_, col2, y, hours_ss.str().c_str());
+        HPDF_Page_TextOut(page_, col1 + 15, y, format_date(row.date).c_str());
+        HPDF_Page_TextOut(page_, col2, y, row.value.c_str());
 
         float text_y = y;
         for (const auto &line : lines)
@@ -165,48 +170,85 @@ float WorkLogPDFBuilder::draw_table_rows(float y)
     return y;
 }
 
+float WorkLogPDFBuilder::draw_work_log_table(float y)
+{
+    std::vector<TableRow> rows;
+    for (const auto &entry : data_.entries)
+    {
+        std::ostringstream hours_ss;
+        hours_ss << std::fixed << std::setprecision(1) << entry.hours;
+        rows.push_back({entry.date, hours_ss.str(), entry.message});
+    }
+    return draw_table(y, rows, "Hours", "Description");
+}
+
+float WorkLogPDFBuilder::draw_expenses_table(float y)
+{
+    if (y - 90 < MARGIN + 20)
+        y = add_new_page();
+
+    HPDF_Page_SetRGBFill(page_, 0, 0, 0);
+    HPDF_Page_SetFontAndSize(page_, font_bold_, 14);
+    HPDF_Page_BeginText(page_);
+    HPDF_Page_TextOut(page_, MARGIN, y, "Expenses");
+    HPDF_Page_EndText(page_);
+    y -= 30;
+
+    std::vector<TableRow> rows;
+    for (const auto &expense : data_.expenses)
+    {
+        std::string text = expense.description.empty() ? "Expense" : expense.description;
+        if (!expense.receipt_path.empty())
+            text += " (receipt attached)";
+        rows.push_back({expense.date, format_currency(expense.amount), text});
+    }
+    return draw_table(y, rows, "Amount", "Description");
+}
+
 void WorkLogPDFBuilder::draw_summary(float y)
 {
     float col2 = 380;
     float col3 = 480;
-    float summary_height = 130;
 
-    if (y - summary_height < MARGIN)
+    struct Line
     {
-        y = add_new_page() - 30;
+        std::string label;
+        std::string value;
+    };
+
+    std::ostringstream hours_ss;
+    hours_ss << std::fixed << std::setprecision(1) << data_.total_hours;
+
+    std::vector<Line> lines = {
+        {"Total Hours:", hours_ss.str()},
+        {"Hourly Rate:", format_currency(data_.hourly_rate)},
+    };
+    if (!data_.expenses.empty())
+    {
+        lines.push_back({"Hours:", format_currency(data_.hours_amount)});
+        lines.push_back({"Expenses:", format_currency(data_.expenses_total)});
     }
+    lines.push_back({"Subtotal:", format_currency(data_.subtotal)});
+    lines.push_back({"VAT (21%):", format_currency(data_.vat)});
+
+    float box_height = 18 * lines.size() + 44;
+    if (y - box_height < MARGIN)
+        y = add_new_page() - 30;
 
     HPDF_Page_SetRGBFill(page_, 0.95f, 0.95f, 0.95f);
-    draw_rounded_rect(col2 - 20, y - 96, PAGE_WIDTH - MARGIN - col2 + 20, 116, 5);
+    draw_rounded_rect(col2 - 20, y - box_height + 20, PAGE_WIDTH - MARGIN - col2 + 20, box_height, 5);
 
     HPDF_Page_SetRGBFill(page_, 0, 0, 0);
     HPDF_Page_SetFontAndSize(page_, font_, 10);
-    HPDF_Page_BeginText(page_);
-    HPDF_Page_TextOut(page_, col2, y, "Total Hours:");
-    std::ostringstream hours_ss;
-    hours_ss << std::fixed << std::setprecision(1) << data_.total_hours;
-    HPDF_Page_TextOut(page_, col3, y, hours_ss.str().c_str());
-    HPDF_Page_EndText(page_);
+    for (const auto &line : lines)
+    {
+        HPDF_Page_BeginText(page_);
+        HPDF_Page_TextOut(page_, col2, y, line.label.c_str());
+        HPDF_Page_TextOut(page_, col3, y, line.value.c_str());
+        HPDF_Page_EndText(page_);
+        y -= 18;
+    }
 
-    y -= 18;
-    HPDF_Page_BeginText(page_);
-    HPDF_Page_TextOut(page_, col2, y, "Hourly Rate:");
-    HPDF_Page_TextOut(page_, col3, y, format_currency(data_.hourly_rate).c_str());
-    HPDF_Page_EndText(page_);
-
-    y -= 18;
-    HPDF_Page_BeginText(page_);
-    HPDF_Page_TextOut(page_, col2, y, "Subtotal:");
-    HPDF_Page_TextOut(page_, col3, y, format_currency(data_.subtotal).c_str());
-    HPDF_Page_EndText(page_);
-
-    y -= 18;
-    HPDF_Page_BeginText(page_);
-    HPDF_Page_TextOut(page_, col2, y, "VAT (21%):");
-    HPDF_Page_TextOut(page_, col3, y, format_currency(data_.vat).c_str());
-    HPDF_Page_EndText(page_);
-
-    y -= 18;
     HPDF_Page_SetFontAndSize(page_, font_bold_, 11);
     HPDF_Page_BeginText(page_);
     HPDF_Page_TextOut(page_, col2, y, "Total:");
@@ -333,7 +375,11 @@ WorkLogReportData WorkLogReport::prepare_data(const std::string &client_id, cons
         }
     }
 
-    Billing::AmountBreakdown amounts = Billing::calculate_amounts(data.total_hours, data.hourly_rate);
+    data.expenses = ExpenseManager::list(client_id, month_key);
+    data.expenses_total = ExpenseManager::total(data.expenses);
+    data.hours_amount = data.total_hours * data.hourly_rate;
+
+    Billing::AmountBreakdown amounts = Billing::calculate_amounts(data.total_hours, data.hourly_rate, data.expenses_total);
     data.subtotal = amounts.subtotal;
     data.vat = amounts.vat;
     data.total = amounts.total;
@@ -350,16 +396,48 @@ std::string WorkLogReport::generate(const std::string &client_id, const std::str
 
     WorkLogReportData data = prepare_data(client_id, month, invoice_date);
 
-    if (data.entries.empty())
+    if (data.entries.empty() && data.expenses.empty())
     {
-        throw std::runtime_error("No work logs found for " + data.month);
+        throw std::runtime_error("No work logs or expenses found for " + data.month);
     }
 
     std::string output_path = "worklog-" + client_id + "-" + data.month + ".pdf";
 
+    std::vector<ReceiptAttachment> receipts;
+    for (const auto &expense : data.expenses)
+    {
+        if (expense.receipt_path.empty())
+            continue;
+        std::ostringstream amount;
+        amount << std::fixed << std::setprecision(2) << expense.amount;
+        receipts.push_back({ExpenseManager::resolve_receipt_path(expense),
+                            "Receipt: " + expense.date + " - " + expense.description +
+                                " - " + data.currency + " " + amount.str()});
+    }
+
     WorkLogPDFBuilder builder(data);
     builder.build();
-    builder.save(output_path);
+
+    if (receipts.empty())
+    {
+        builder.save(output_path);
+        return output_path;
+    }
+
+    std::filesystem::path base_path = std::filesystem::temp_directory_path() /
+                                      ("wlog_report_" + std::to_string(getpid()) + ".pdf");
+    builder.save(base_path.string());
+
+    try
+    {
+        Receipts::append(base_path.string(), receipts, output_path);
+    }
+    catch (...)
+    {
+        std::filesystem::remove(base_path);
+        throw;
+    }
+    std::filesystem::remove(base_path);
 
     return output_path;
 }
