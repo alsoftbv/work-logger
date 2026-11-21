@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.15)
 
 project(work-logger
-        VERSION 0.2.0
+        VERSION 0.3.0
         DESCRIPTION "Work logging tool for freelancers"
         LANGUAGES C CXX)
 
