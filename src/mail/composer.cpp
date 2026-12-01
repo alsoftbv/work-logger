@@ -47,8 +47,8 @@ std::string Mail::build_subject(const std::string &month_key)
 {
     std::string name = month_name(month_key);
     if (name == month_key)
-        return "Invoice and work report - " + month_key;
-    return "Invoice and work report - " + name + " " + month_key.substr(0, 4);
+        return "Payment Invoice " + month_key;
+    return "Payment Invoice " + name + " " + month_key.substr(0, 4);
 }
 
 std::string Mail::build_body(const std::string &contact_name,

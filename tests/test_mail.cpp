@@ -17,7 +17,7 @@ TEST(MailTest, MonthName)
 
 TEST(MailTest, Subject)
 {
-    EXPECT_EQ(Mail::build_subject("2026-10"), "Invoice and work report - October 2026");
+    EXPECT_EQ(Mail::build_subject("2026-10"), "Payment Invoice October 2026");
 }
 
 TEST(MailTest, Body)
