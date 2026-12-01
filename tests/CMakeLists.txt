@@ -6,6 +6,7 @@ add_executable(wlog_tests
     test_invoice.cpp
     test_work_log.cpp
     test_expense.cpp
+    test_mail.cpp
 )
 
 target_link_libraries(wlog_tests PRIVATE
@@ -13,6 +14,7 @@ target_link_libraries(wlog_tests PRIVATE
     storage
     invoice
     report
+    mail
     pdfio
 )
 

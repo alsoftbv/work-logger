@@ -14,11 +14,13 @@ struct CompanyConfig
     std::string tag;
     std::string logo_path;
     std::string currency = "EUR";
+    std::string sender_name;
+    std::string website;
 
     NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT(
         CompanyConfig,
         name, address_line1, address_line2, kvk, btw,
-        bank_account, tag, logo_path, currency
+        bank_account, tag, logo_path, currency, sender_name, website
     )
 };
 

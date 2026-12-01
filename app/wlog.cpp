@@ -41,6 +41,7 @@ int main(int argc, char **argv)
     app.add_option("date", opts.day, "Date (YYYY-MM-DD), defaults to today");
     app.add_flag("--invoice,-i", opts.invoice, "Generate invoice for previous month");
     app.add_flag("--report,-r", opts.report, "Generate work log report");
+    app.add_flag("--mail", opts.mail, "Generate invoice and report, then open a mail draft with both attached");
     app.add_option("--month,-m", opts.month, "Month for report (YYYY-MM), defaults to previous month");
     app.add_option("--invoice-date,-d", opts.invoice_date, "Invoice date (YYYY-MM-DD), defaults to today");
     app.add_flag("--show,--list,-s", opts.show, "Show current month's work logs");
@@ -106,8 +107,22 @@ int main(int argc, char **argv)
         std::cout << "Client '" << opts.client << "' not found. Let's set it up." << std::endl;
         run_client_setup(opts.client);
 
-        if (opts.hours <= 0 && !opts.invoice && !opts.report)
+        if (opts.hours <= 0 && !opts.invoice && !opts.report && !opts.mail)
             return 0;
+    }
+
+    if (opts.mail)
+    {
+        try
+        {
+            run_mail(opts);
+        }
+        catch (const std::exception &e)
+        {
+            std::cerr << "Error: " << e.what() << std::endl;
+            return 1;
+        }
+        return 0;
     }
 
     if (opts.invoice)

@@ -24,6 +24,8 @@ void ClientFlow::start(const std::string &client_id)
     data.hourly_rate = FlowUtils::prompt_double("Hourly rate", data.hourly_rate);
     data.payment_term_days = FlowUtils::prompt_int("Payment term (days)", data.payment_term_days > 0 ? data.payment_term_days : 14);
     data.tag = FlowUtils::prompt_required("Client tag (for invoice numbers)", data.tag);
+    data.contact_name = FlowUtils::prompt("Contact first name (for --mail, optional)", data.contact_name);
+    data.email = FlowUtils::prompt("Contact email (for --mail, optional)", data.email);
 
     ClientManager::save(client_id, data);
 

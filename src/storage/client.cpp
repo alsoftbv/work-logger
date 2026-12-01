@@ -29,7 +29,8 @@ ClientData ClientManager::load(const std::string &client_id)
     auto db = Database::open();
     SQLite::Statement client_query(db,
         "SELECT name, address_line1, address_line2, hourly_rate, "
-        "payment_term_days, tag, next_invoice_number FROM clients WHERE id = ?");
+        "payment_term_days, tag, next_invoice_number, contact_name, email "
+        "FROM clients WHERE id = ?");
     client_query.bind(1, client_id);
 
     if (!client_query.executeStep())
@@ -44,6 +45,8 @@ ClientData ClientManager::load(const std::string &client_id)
     data.payment_term_days = client_query.getColumn(4).getInt();
     data.tag = client_query.getColumn(5).getString();
     data.next_invoice_number = client_query.getColumn(6).getInt();
+    data.contact_name = client_query.getColumn(7).getString();
+    data.email = client_query.getColumn(8).getString();
 
     SQLite::Statement log_query(db,
         "SELECT date, hours, message FROM work_logs WHERE client_id = ? ORDER BY date");
@@ -67,8 +70,8 @@ void ClientManager::save(const std::string &client_id, const ClientData &data)
 
     SQLite::Statement upsert(db,
         "INSERT INTO clients (id, name, address_line1, address_line2, hourly_rate, "
-        "payment_term_days, tag, next_invoice_number) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+        "payment_term_days, tag, next_invoice_number, contact_name, email) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
         "ON CONFLICT(id) DO UPDATE SET "
         "name = excluded.name, "
         "address_line1 = excluded.address_line1, "
@@ -76,7 +79,9 @@ void ClientManager::save(const std::string &client_id, const ClientData &data)
         "hourly_rate = excluded.hourly_rate, "
         "payment_term_days = excluded.payment_term_days, "
         "tag = excluded.tag, "
-        "next_invoice_number = excluded.next_invoice_number");
+        "next_invoice_number = excluded.next_invoice_number, "
+        "contact_name = excluded.contact_name, "
+        "email = excluded.email");
 
     upsert.bind(1, client_id);
     upsert.bind(2, data.name);
@@ -86,6 +91,8 @@ void ClientManager::save(const std::string &client_id, const ClientData &data)
     upsert.bind(6, data.payment_term_days);
     upsert.bind(7, data.tag);
     upsert.bind(8, data.next_invoice_number);
+    upsert.bind(9, data.contact_name);
+    upsert.bind(10, data.email);
     upsert.exec();
 
     SQLite::Statement del(db, "DELETE FROM work_logs WHERE client_id = ?");

@@ -50,7 +50,8 @@ AppConfig ConfigManager::load()
     auto db = Database::open();
     SQLite::Statement query(db,
         "SELECT name, address_line1, address_line2, kvk, btw, "
-        "bank_account, tag, logo_path, currency FROM company WHERE id = 1");
+        "bank_account, tag, logo_path, currency, sender_name, website "
+        "FROM company WHERE id = 1");
 
     if (query.executeStep())
     {
@@ -63,6 +64,8 @@ AppConfig ConfigManager::load()
         config.company.tag = query.getColumn(6).getString();
         config.company.logo_path = query.getColumn(7).getString();
         config.company.currency = query.getColumn(8).getString();
+        config.company.sender_name = query.getColumn(9).getString();
+        config.company.website = query.getColumn(10).getString();
     }
 
     return config;
@@ -73,8 +76,8 @@ void ConfigManager::save(const AppConfig &config)
     auto db = Database::open();
     SQLite::Statement stmt(db,
         "INSERT INTO company (id, name, address_line1, address_line2, kvk, btw, "
-        "bank_account, tag, logo_path, currency) "
-        "VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+        "bank_account, tag, logo_path, currency, sender_name, website) "
+        "VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
         "ON CONFLICT(id) DO UPDATE SET "
         "name = excluded.name, "
         "address_line1 = excluded.address_line1, "
@@ -84,7 +87,9 @@ void ConfigManager::save(const AppConfig &config)
         "bank_account = excluded.bank_account, "
         "tag = excluded.tag, "
         "logo_path = excluded.logo_path, "
-        "currency = excluded.currency");
+        "currency = excluded.currency, "
+        "sender_name = excluded.sender_name, "
+        "website = excluded.website");
 
     stmt.bind(1, config.company.name);
     stmt.bind(2, config.company.address_line1);
@@ -95,5 +100,7 @@ void ConfigManager::save(const AppConfig &config)
     stmt.bind(7, config.company.tag);
     stmt.bind(8, config.company.logo_path);
     stmt.bind(9, config.company.currency);
+    stmt.bind(10, config.company.sender_name);
+    stmt.bind(11, config.company.website);
     stmt.exec();
 }

@@ -4,6 +4,8 @@
 #include "storage/expense.hpp"
 #include "flow/setup.hpp"
 #include "flow/client.hpp"
+#include "flow/flow_utils.hpp"
+#include "mail/composer.hpp"
 #include "invoice/generator.hpp"
 #include "report/work_log.hpp"
 #include "report/receipts.hpp"
@@ -354,4 +356,51 @@ void run_report(const WlogOptions &opts)
 {
     std::string output = WorkLogReport::generate(opts.client, opts.month, opts.invoice_date);
     std::cout << "Work log report generated: " << output << std::endl;
+}
+
+void run_mail(const WlogOptions &opts)
+{
+    AppConfig config = ConfigManager::load();
+    ClientData client = ClientManager::load(opts.client);
+
+    bool sender_missing = config.company.sender_name.empty();
+    bool contact_missing = client.contact_name.empty() || client.email.empty();
+
+    if ((sender_missing || contact_missing) && !isatty(STDIN_FILENO))
+        throw std::runtime_error("Mail details are not set. Run 'wlog " + opts.client +
+                                 " --mail' in a terminal once to enter them.");
+
+    std::string month_key = opts.month.empty() ? ClientManager::get_previous_month_key() : opts.month;
+
+    std::string invoice = InvoiceGenerator::generate(opts.client, month_key, opts.invoice_date);
+    std::cout << "Invoice generated: " << invoice << std::endl;
+
+    std::string report = WorkLogReport::generate(opts.client, month_key, opts.invoice_date);
+    std::cout << "Work log report generated: " << report << std::endl;
+
+    if (sender_missing)
+    {
+        std::cout << std::endl << "Mail sign-off (asked once):" << std::endl;
+        config.company.sender_name = FlowUtils::prompt_required("Your name");
+        config.company.website = FlowUtils::prompt("Website (optional)", config.company.website);
+        ConfigManager::save(config);
+    }
+
+    if (contact_missing)
+    {
+        std::cout << std::endl << "Mail contact for " << client.name << " (asked once):" << std::endl;
+        client.contact_name = FlowUtils::prompt_required("Contact first name", client.contact_name);
+        client.email = FlowUtils::prompt_required("Contact email", client.email);
+        ClientManager::save(opts.client, client);
+    }
+
+    MailDraft draft;
+    draft.to = client.email;
+    draft.subject = Mail::build_subject(month_key);
+    draft.body = Mail::build_body(client.contact_name, month_key,
+                                  config.company.sender_name, config.company.website);
+    draft.attachments = {invoice, report};
+
+    Mail::open_draft(draft);
+    std::cout << "Mail draft opened for " << draft.to << ": " << draft.subject << std::endl;
 }

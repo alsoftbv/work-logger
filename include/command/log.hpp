@@ -14,6 +14,7 @@ struct WlogOptions
     bool setup = false;
     bool invoice = false;
     bool report = false;
+    bool mail = false;
     bool show = false;
     bool today_only = false;
     bool expense = false;
@@ -29,3 +30,4 @@ void run_remove_expense(const WlogOptions &opts);
 void run_show(const WlogOptions &opts);
 void run_invoice(const WlogOptions &opts);
 void run_report(const WlogOptions &opts);
+void run_mail(const WlogOptions &opts);

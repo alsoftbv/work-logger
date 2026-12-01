@@ -21,12 +21,14 @@ struct ClientData
     int payment_term_days = 14;
     std::string tag;
     int next_invoice_number = 1;
+    std::string contact_name;
+    std::string email;
     std::map<std::string, std::map<std::string, WorkLog>> logs;
 
     NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT(
         ClientData,
         name, address_line1, address_line2, hourly_rate,
-        payment_term_days, tag, next_invoice_number, logs
+        payment_term_days, tag, next_invoice_number, contact_name, email, logs
     )
 };
 

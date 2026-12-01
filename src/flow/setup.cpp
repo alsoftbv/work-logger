@@ -86,6 +86,8 @@ void SetupFlow::start()
     c.tag = FlowUtils::prompt_required("Company tag (for invoice numbers)", c.tag);
     c.logo_path = prompt_logo_path(c.logo_path);
     c.currency = FlowUtils::prompt("Currency", c.currency.empty() ? "EUR" : c.currency);
+    c.sender_name = FlowUtils::prompt("Your name (mail sign-off, optional)", c.sender_name);
+    c.website = FlowUtils::prompt("Website (mail sign-off, optional)", c.website);
 
     ConfigManager::save(config);
     FlowUtils::print_success("Business configuration saved!");

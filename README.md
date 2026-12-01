@@ -7,6 +7,7 @@ A CLI tool for freelancers to log work hours and generate invoices.
 - Log daily work hours per client
 - Generate PDF invoices with VAT calculation
 - Generate PDF work log reports
+- Open a ready-to-send mail with the invoice and report attached (macOS Mail)
 - Bill expenses (things you bought for a client) with receipts attached to the report
 
 ## Installation
@@ -75,6 +76,17 @@ wlog <client> --report                           # work log report (previous mon
 wlog <client> --invoice --report --month 2026-01 # both for specific month
 ```
 
+### Mail the Documents
+
+```bash
+wlog <client> --mail                 # invoice + report for previous month, opened as a draft in Mail
+wlog <client> --mail --month 2026-01 # same, for a specific month
+```
+
+`--mail` generates both PDFs and opens a new message in Mail (macOS) addressed to the client's contact,
+with the text filled in and both files attached, so you only have to hit send.
+The contact's name and email and your sign-off are asked the first time and can be changed with `wlog --setup [client]`.
+
 ## Flags
 
 | Flag | Description |
@@ -83,6 +95,7 @@ wlog <client> --invoice --report --month 2026-01 # both for specific month
 | `--today, -t` | Filter to today only (with --show) |
 | `--invoice, -i` | Generate invoice PDF |
 | `--report, -r` | Generate work log PDF |
+| `--mail` | Generate invoice and report and open a mail draft with both attached |
 | `--month, -m` | Specify month (YYYY-MM or just month number) |
 | `--expense, -e` | Log an expense (amount excl. VAT) instead of hours |
 | `--attach, -a` | Attach a receipt to the expense (implies `--expense`) |
